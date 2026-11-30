@@ -1,25 +1,29 @@
 /**
  * Anker – placeres i et hjørne af området.
  *
- * Forsøg 1 (nu): Sniffe WiFi-pakker i promiscuous mode og vise RSSI pr. enhed i Serial.
- * Senere:        Sende {anker_id, mac, rssi} til gatewayen over krypteret ESP-NOW.
+ *   1. Sniffer WiFi-pakker i promiscuous mode og samler RSSI pr. enhed.
+ *   2. Hvert ANCHOR_SEND_INTERVAL_MS sendes gennemsnitlig RSSI pr. enhed
+ *      til gatewayen over krypteret ESP-NOW (se messages.h).
  *
- * Serial-output hvert SNIFFER_REPORT_INTERVAL_MS:
+ * Med DEBUG_LOG skrives en oversigt til Serial hvert interval:
  *   MAC  R  pakker  gns. RSSI  min  max
  *   R = "*" hvis MAC'en er tilfældig/privat (locally administered bit).
  */
 #include <Arduino.h>
 #include <WiFi.h>
 
+#include "anchors.h"
 #include "config.h"
+#include "espnow_link.h"
 #include "mac_utils.h"
+#include "messages.h"
 #include "node_info.h"
 #include "router_discovery.h"
 #include "sniffer.h"
 
 namespace {
 
-// ---------- Statistik pr. enhed i det aktuelle rapportinterval ----------
+// ---------- Statistik pr. enhed i det aktuelle interval ----------
 struct DeviceStats {
     uint8_t  mac[MAC_LEN];
     uint16_t packets;
@@ -31,7 +35,9 @@ struct DeviceStats {
 DeviceStats devices[SNIFFER_MAX_DEVICES];
 uint8_t     deviceCount = 0;
 uint32_t    devicesOverflow = 0;  // Pakker fra enheder der ikke var plads til i tabellen
-uint32_t    lastReportMs = 0;
+uint32_t    lastSendMs = 0;
+uint16_t    sequence = 0;
+uint32_t    sendFailures = 0;
 
 bool isWhitelisted(const uint8_t* mac) {
     for (uint8_t i = 0; i < WHITELIST_COUNT; i++) {
@@ -63,30 +69,49 @@ void addMeasurement(const SniffedFrame& f) {
     d.rssiMax = f.rssi;
 }
 
+int8_t averageRssi(const DeviceStats& d) {
+    return static_cast<int8_t>(lroundf(static_cast<float>(d.rssiSum) / d.packets));
+}
+
+/// Sender intervallets målinger til gatewayen – flere beskeder hvis der er mange enheder.
+void sendMeasurements() {
+    MeasurementMsg msg;
+    msg.version  = MSG_VERSION;
+    msg.anchorId = NODE_ID;
+
+    uint8_t next = 0;
+    do {  // Sender også en tom besked, så gatewayen kan se at ankeret lever
+        msg.seq   = sequence++;
+        msg.count = 0;
+        while (next < deviceCount && msg.count < MSG_MAX_ENTRIES) {
+            const DeviceStats& d = devices[next++];
+            MeasurementEntry& e = msg.entries[msg.count++];
+            memcpy(e.mac, d.mac, MAC_LEN);
+            e.rssi    = averageRssi(d);
+            e.packets = d.packets > 255 ? 255 : d.packets;
+        }
+        if (!espnowSend(GATEWAY_MAC, &msg, measurementMsgSize(msg.count))) {
+            sendFailures++;
+        }
+    } while (next < deviceCount);
+}
+
 void printReport() {
     const SnifferStats s = snifferGetStats();
-    Serial.printf("\n--- %lu ms | enheder: %u | pakker i alt: %lu, accepteret: %lu, tabt i kø: %lu ---\n",
-                  millis(), deviceCount, s.received, s.accepted, s.dropped);
+    Serial.printf("\n--- %lu ms | enheder: %u | pakker: %lu, accepteret: %lu, tabt i kø: %lu | ESP-NOW seq %u, fejl %lu ---\n",
+                  millis(), deviceCount, s.received, s.accepted, s.dropped, sequence, sendFailures);
 
     for (uint8_t i = 0; i < deviceCount; i++) {
         const DeviceStats& d = devices[i];
         char macStr[18];
-        if (DEBUG_LOG) {
-            macToString(d.mac, macStr, sizeof(macStr));
-        } else {
-            // Uden debug vises kun de sidste to bytes, nok til at genkende egen telefon
-            snprintf(macStr, sizeof(macStr), "xx:xx:xx:xx:%02x:%02x", d.mac[4], d.mac[5]);
-        }
-        Serial.printf("  %s %s  %4u pk  gns %6.1f dBm  min %4d  max %4d\n",
+        macToString(d.mac, macStr, sizeof(macStr));
+        Serial.printf("  %s %s  %4u pk  gns %4d dBm  min %4d  max %4d\n",
                       macStr, macIsRandomized(d.mac) ? "*" : " ", d.packets,
-                      static_cast<float>(d.rssiSum) / d.packets, d.rssiMin, d.rssiMax);
+                      averageRssi(d), d.rssiMin, d.rssiMax);
     }
     if (devicesOverflow > 0) {
         Serial.printf("  (%lu pakker fra flere enheder end SNIFFER_MAX_DEVICES)\n", devicesOverflow);
     }
-
-    deviceCount = 0;
-    devicesOverflow = 0;
 }
 
 /// Stopper her for altid med en fejlbesked (konfigurationsfejl).
@@ -105,6 +130,10 @@ void setup() {
     WiFi.disconnect();
     printNodeInfo();
 
+    if (macIsZero(GATEWAY_MAC)) {
+        halt("GATEWAY_MAC er ikke sat i config.h. Start gatewayen og aflæs dens 'MAC (STA)'.");
+    }
+
     // ---------- Find routerens BSSID og kanal (hvis de ikke er sat fast) ----------
     uint8_t channel = WIFI_CHANNEL;
     uint8_t bssid[MAC_LEN];
@@ -120,7 +149,7 @@ void setup() {
         if (macIsZero(bssid)) memcpy(bssid, router.bssid, MAC_LEN);
     }
 
-    // ---------- Start sniffer ----------
+    // ---------- Start sniffer (sætter også kanalen) ----------
     if (!snifferBegin(channel, FILTER_BY_BSSID ? bssid : nullptr, GATEWAY_MAC)) {
         halt("Sniffer kunne ikke starte.");
     }
@@ -130,21 +159,29 @@ void setup() {
     Serial.printf("Sniffer kører på kanal %u. BSSID-filter: %s. Whitelist: %s\n",
                   channel, FILTER_BY_BSSID ? bssidStr : "fra", USE_WHITELIST ? "til" : "fra");
 
-    lastReportMs = millis();
+    // ---------- ESP-NOW til gatewayen (samme kanal som snifferen) ----------
+    if (!espnowBegin(false) || !espnowAddPeer(GATEWAY_MAC)) {
+        halt("ESP-NOW kunne ikke starte.");
+    }
 
-    // TODO forsøg 3: start ESP-NOW mod GATEWAY_MAC
+    lastSendMs = millis();
 }
 
 void loop() {
     SniffedFrame frame;
     while (snifferRead(frame, pdMS_TO_TICKS(10))) {
         if (frame.rssi < RSSI_MIN_DBM) continue;
+        if (isOwnNode(frame.mac)) continue;  // Vores egne ankre/gateway er ikke "enheder"
         if (USE_WHITELIST && !isWhitelisted(frame.mac)) continue;
         addMeasurement(frame);
     }
 
-    if (millis() - lastReportMs >= SNIFFER_REPORT_INTERVAL_MS) {
-        lastReportMs = millis();
-        printReport();
+    if (millis() - lastSendMs >= ANCHOR_SEND_INTERVAL_MS) {
+        lastSendMs = millis();
+        sendMeasurements();
+        if (DEBUG_LOG) printReport();
+
+        deviceCount = 0;
+        devicesOverflow = 0;
     }
 }

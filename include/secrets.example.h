@@ -14,9 +14,19 @@
 
 // ---------- MQTT-broker (lokal server) ----------
 #define MQTT_HOST     "192.168.1.100"
-#define MQTT_PORT     1883
+#define MQTT_PORT     8883
 #define MQTT_USER     "brugernavn"
 #define MQTT_PASSWORD "password"
+
+// CA-certifikat til TLS (bruges når MQTT_USE_TLS = true i config.h).
+// Indsæt brokerens CA-certifikat (PEM), så gatewayen kan verificere serveren.
+// Udkommenteret = forbindelsen er krypteret, men serverens identitet tjekkes IKKE (kun til test).
+/*
+#define MQTT_CA_CERT \
+    "-----BEGIN CERTIFICATE-----\n" \
+    "MIID...\n" \
+    "-----END CERTIFICATE-----\n"
+*/
 
 // ---------- ESP-NOW-kryptering ----------
 // Præcis 16 tegn hver. Skal være ens på ALLE enheder.

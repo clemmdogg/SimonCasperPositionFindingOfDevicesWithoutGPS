@@ -29,12 +29,18 @@ log/                      Logbog (én fil pr. dag)
    pio run -e gateway -t upload -t monitor
    ```
 5. Indsæt gatewayens MAC i `GATEWAY_MAC` i `config.h`.
-6. Upload til hvert anker med det rigtige environment:
+6. Upload til hvert anker med det rigtige environment, og aflæs ankerets `MAC (STA)` i Serial Monitor:
    ```
-   pio run -e anchor1 -t upload
-   pio run -e anchor2 -t upload
+   pio run -e anchor1 -t upload -t monitor
+   pio run -e anchor2 -t upload -t monitor
    ...
    ```
+7. Indsæt ankrenes MAC-adresser i `ANCHORS` i `config.h` (gatewayen afviser beskeder fra ukendte afsendere
+   og skal kende ankrene for at kunne dekryptere ESP-NOW).
+8. Upload gatewayen igen, så den får ankrenes MAC-adresser: `pio run -e gateway -t upload`.
+
+Sæt ESP-NOW-nøglerne `ESPNOW_PMK` og `ESPNOW_LMK` i `secrets.h` (præcis 16 tegn hver) **før** der uploades.
+Alle enheder skal have de samme nøgler.
 
 ## Konfiguration
 
