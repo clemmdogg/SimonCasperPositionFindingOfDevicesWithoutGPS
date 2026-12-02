@@ -77,9 +77,13 @@ constexpr bool ESPNOW_USE_ENCRYPTION = true;
 
 // ---------- Afstandsmodel (log-distance path loss) ----------
 // d = 10 ^ ((RSSI_AT_1M - rssi) / (10 * PATH_LOSS_EXPONENT))
-// Kalibreres ved forsøg 2 (måling ved kendte afstande).
-constexpr float RSSI_AT_1M         = -45.0f;  // A: RSSI målt ved 1 m
-constexpr float PATH_LOSS_EXPONENT = 2.5f;    // n: ca. 2 (frit rum) til 4 (mange forhindringer)
+// Kalibreret ved forsøg 2 (02-12-2026):
+//   A er MÅLT: median af 10 målinger ved 1 m fra anker 1 = -56 dBm (spredning -58 til -55).
+//   n er ANTAGET: typisk indendørs værdi fra litteraturen (2-3,5). Målingen ved 0,5 m (-63 dBm)
+//   var svagere end ved 1 m og kunne ikke bruges til at beregne n (gav negativ n).
+//   n kan beregnes med én måling ved 3 m: n = (A - RSSI(3 m)) / 4,77
+constexpr float RSSI_AT_1M         = -56.0f;  // A: RSSI målt ved 1 m
+constexpr float PATH_LOSS_EXPONENT = 2.7f;    // n: ca. 2 (frit rum) til 4 (mange forhindringer)
 
 // Afstande over denne grænse beskæres (meget svage signaler giver urealistisk store afstande).
 constexpr float DISTANCE_MAX_M = 15.0f;
@@ -111,7 +115,7 @@ constexpr bool     ID_ROTATE_DAILY   = true;                  // Nulstil hele ta
 // false = alle enheder på kanalen registreres (normal drift).
 // true  = kun MAC-adresserne i WHITELIST_MACS (secrets.h) behandles, f.eks. ved kalibrering
 //         med egne telefoner, så andres enheder ikke forstyrrer målingerne.
-constexpr bool USE_WHITELIST = false;
+constexpr bool USE_WHITELIST = true;
 
 // ---------- MQTT ----------
 constexpr const char* MQTT_CLIENT_ID      = "elever/casper/positioning-gateway";
