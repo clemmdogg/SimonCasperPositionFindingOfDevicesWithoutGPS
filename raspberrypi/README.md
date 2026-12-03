@@ -145,7 +145,7 @@ netværket skifter. Installér:
 sudo cp /opt/positioning/raspberrypi/chrony/positioning.conf /etc/chrony/conf.d/
 sudo systemctl restart chrony
 chronyc tracking      # viser om Pi'en selv har korrekt tid
-chronyc clients       # viser hvem der har spurgt (gatewayen, når den kører)
+sudo chronyc clients  # viser hvem der har spurgt (gatewayen, når den kører) – kræver sudo
 ```
 
 **OBS:** Pi'en har intet batteriur. Har den ikke internet, når den starter, bruger den tiden fra
