@@ -94,7 +94,7 @@ gatewayens `secrets.h` (trin 9). (Skal der også kunne forbindes med IP: `./make
 Installér certifikaterne til Mosquitto:
 
 ```bash
-sudo install -d -m 750 -o root -g mosquitto /etc/mosquitto/certs
+sudo install -d -m 755 /etc/mosquitto/certs
 sudo install -m 644 out/ca.crt out/server.crt /etc/mosquitto/certs/
 sudo install -m 640 -o root -g mosquitto out/server.key /etc/mosquitto/certs/
 ```
