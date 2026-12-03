@@ -37,6 +37,11 @@ uint32_t lastPositionMs = 0;
 uint32_t positionsSent  = 0;
 bool     warnedNoTime   = false;
 
+// Afviste positioner pr. regel (se "Filter" i config.h)
+uint32_t rejectedOutside = 0;
+uint32_t rejectedError   = 0;
+uint32_t rejectedWeak    = 0;
+
 // Pr. anker: hvornår sidst hørt, sidste løbenummer og antal tabte beskeder
 struct AnchorState {
     bool     seen;
@@ -143,6 +148,34 @@ void handleEspNow() {
     }
 }
 
+// ---------- Filter for usikre positioner ----------
+/// Returnerer årsagen hvis positionen skal afvises, ellers nullptr. Tæller afvisningerne.
+const char* filterReason(const DeviceSnapshot& snap, const PositionResult& pos) {
+    if (!POSITION_FILTER_ENABLED) return nullptr;
+
+    // Afstand til nærmeste anker (med hvert ankers egen kalibrering)
+    float nearest = DISTANCE_MAX_M;
+    for (uint8_t i = 0; i < ANCHOR_COUNT; i++) {
+        if (!snap.hasAnchor[i]) continue;
+        const float d = rssiToDistance(snap.medianRssi[i], ANCHORS[i]);
+        if (d < nearest) nearest = d;
+    }
+
+    if (nearest > POSITION_MAX_NEAREST_M) {
+        rejectedWeak++;
+        return "langt fra alle ankre";
+    }
+    if (pos.outsideM > POSITION_MAX_OUTSIDE_M) {
+        rejectedOutside++;
+        return "uden for området";
+    }
+    if (pos.errorM > POSITION_MAX_ERROR_M) {
+        rejectedError++;
+        return "for stor err (målingerne modsiger hinanden)";
+    }
+    return nullptr;
+}
+
 // ---------- Positionsberegning ----------
 // {"id":"7c1e09ab","ts":"2026-11-30T10:15:03Z","x":2.41,"y":1.07,"anchors":4,"err":0.85}
 void computeAndPublish(const DeviceSnapshot& snap) {
@@ -152,22 +185,26 @@ void computeAndPublish(const DeviceSnapshot& snap) {
     uint8_t n = 0;
     for (uint8_t i = 0; i < ANCHOR_COUNT; i++) {
         if (!snap.hasAnchor[i]) continue;
-        input[n++] = {ANCHORS[i].x, ANCHORS[i].y, rssiToDistance(snap.medianRssi[i])};
+        input[n++] = {ANCHORS[i].x, ANCHORS[i].y, rssiToDistance(snap.medianRssi[i], ANCHORS[i])};
     }
 
     PositionResult pos;
     if (!estimatePosition(input, n, POSITION_METHOD, pos)) return;
 
+    const char* reject = filterReason(snap, pos);
+
     if (DEBUG_LOG) {
-        Serial.printf("Position %s: (%.2f, %.2f) err %.2f m | afstande:", snap.id, pos.x, pos.y, pos.errorM);
+        Serial.printf("Position %s: (%.2f, %.2f) rå (%.2f, %.2f) err %.2f m | afstande:",
+                      snap.id, pos.x, pos.y, pos.rawX, pos.rawY, pos.errorM);
         for (uint8_t i = 0; i < ANCHOR_COUNT; i++) {
             if (snap.hasAnchor[i]) {
                 Serial.printf(" A%u %.1fdBm=%.2fm", ANCHORS[i].id, snap.medianRssi[i],
-                              rssiToDistance(snap.medianRssi[i]));
+                              rssiToDistance(snap.medianRssi[i], ANCHORS[i]));
             }
         }
-        Serial.println();
+        Serial.printf(reject ? " | AFVIST: %s\n" : "\n", reject);
     }
+    if (reject) return;
 
     // Uden tidsstempel kan data ikke bruges til statistik pr. time - send ikke
     char ts[25];
@@ -202,13 +239,15 @@ void publishStatus() {
         lLen += snprintf(lost + lLen, sizeof(lost) - lLen, "%s%lu", i ? "," : "", s.lost);
     }
 
-    char payload[384];
+    char payload[480];
     snprintf(payload, sizeof(payload),
              "{\"node\":\"gateway\",\"ts\":\"%s\",\"uptime_s\":%lu,\"wifi_rssi\":%d,\"channel\":%d,"
              "\"devices\":%u,\"tracked\":%u,\"positions_sent\":%lu,"
+             "\"pos_rejected_outside\":%lu,\"pos_rejected_err\":%lu,\"pos_rejected_weak\":%lu,"
              "\"anchor_age_s\":[%s],\"anchor_lost\":[%s],\"rejected\":%lu,\"espnow_dropped\":%lu}",
              ts, millis() / 1000, static_cast<int>(WiFi.RSSI()), static_cast<int>(WiFi.channel()),
              idRegistryCount(), storeCount(), positionsSent,
+             rejectedOutside, rejectedError, rejectedWeak,
              ages, lost, rejectedMessages, espnowDroppedCount());
     mqttPublish(MQTT_TOPIC_STATUS, payload);
 }
@@ -229,7 +268,8 @@ void setup() {
     // så ESP-NOW-beskeder fra ankrene går tabt. Gatewayen skal altid lytte.
     WiFi.setSleep(false);
 
-    timeSync();  // Fortsætter uden tid, hvis NTP ikke svarer (ts bliver tom)
+    serverLookup();  // Finder Raspberry Pi'en (f.eks. simoncasper-pi.local) og viser dens IP
+    timeSync();      // Fortsætter uden tid, hvis NTP ikke svarer (ts bliver tom)
     mqttBegin();
 
     if (!espnowBegin(true)) {

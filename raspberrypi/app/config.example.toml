@@ -1,0 +1,38 @@
+# Konfiguration for programmerne på Raspberry Pi'en.
+# Kopieres til config.toml i samme mappe og tilpasses. config.toml er i .gitignore (indeholder passwords).
+
+[mqtt]
+# Programmerne kører på Pi'en selv og bruger den lokale, ukrypterede listener (kun 127.0.0.1).
+host = "127.0.0.1"
+port = 1883
+tls = false
+# Bruges kun når tls = true (f.eks. hvis programmerne flyttes til en anden maskine, port 8883)
+ca_file = "/etc/mosquitto/certs/ca.crt"
+topic_position = "elever/casper/positioning/lokale1/position"
+
+[csv_logger]
+username = "logger"
+password = "SKIFT-MIG"
+# Mappe til CSV-filerne (én fil pr. dag). systemd opretter /var/lib/positioning.
+data_dir = "/var/lib/positioning"
+# Filer ældre end dette slettes automatisk (dataminimering, GDPR)
+retention_days = 30
+
+[display]
+username = "display"
+password = "SKIFT-MIG"
+# Skal passe med AREA_WIDTH_M / AREA_HEIGHT_M i include/config.h
+area_width_m = 4.0
+area_height_m = 4.0
+# En lampe slukkes, når der ikke er kommet en position for id'et i så mange sekunder
+timeout_s = 5.0
+# Hvor ofte LED'erne opdateres
+refresh_s = 0.2
+# y = 0 (anker 1) skal være nederst på LED'erne – række 0 på Sense HAT er øverst
+flip_y = true
+# Drej billedet (0, 90, 180, 270), så det passer med hvordan Pi'en ligger i forhold til lokalet
+rotation = 0
+# Farver (R, G, B) efter antal telefoner i samme felt
+color_one   = [0, 180, 0]    # 1 telefon: grøn
+color_two   = [200, 140, 0]  # 2 telefoner: gul
+color_many  = [220, 0, 0]    # 3 eller flere: rød

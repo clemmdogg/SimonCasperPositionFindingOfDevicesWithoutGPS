@@ -17,9 +17,12 @@ struct AnchorDistance {
 };
 
 struct PositionResult {
-    float x;       // Estimeret position (m), beskåret til området
+    float x;         // Estimeret position (m), beskåret til området
     float y;
-    float errorM;  // RMS-afvigelse mellem målte afstande og afstande fra (x, y) til ankrene
+    float rawX;      // Position før beskæring – kan ligge uden for området
+    float rawY;
+    float outsideM;  // Hvor langt (rawX, rawY) ligger uden for området (0 = indenfor)
+    float errorM;    // RMS-afvigelse mellem målte afstande og afstande fra (x, y) til ankrene
 };
 
 /// Beregner position med den valgte metode. Kræver mindst 3 ankre.

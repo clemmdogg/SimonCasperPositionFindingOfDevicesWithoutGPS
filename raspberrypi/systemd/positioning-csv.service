@@ -1,0 +1,21 @@
+# Gemmer positioner fra MQTT i CSV-filer. Installeres i /etc/systemd/system/ (se raspberrypi/README.md).
+# RET "User=" til jeres brugernavn på Pi'en, hvis det ikke er "pi".
+
+[Unit]
+Description=Positionering: gem positioner fra MQTT i CSV-filer
+After=network-online.target mosquitto.service
+Wants=network-online.target
+Requires=mosquitto.service
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/opt/positioning/raspberrypi/app
+ExecStart=/usr/bin/python3 /opt/positioning/raspberrypi/app/csv_logger.py
+# Opretter /var/lib/positioning med brugeren som ejer (data_dir i config.toml)
+StateDirectory=positioning
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

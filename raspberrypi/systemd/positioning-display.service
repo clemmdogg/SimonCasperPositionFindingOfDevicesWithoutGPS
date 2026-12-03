@@ -1,0 +1,20 @@
+# Viser positioner på Sense HAT'ens 8x8 LED'er. Installeres i /etc/systemd/system/ (se raspberrypi/README.md).
+# RET "User=" til jeres brugernavn på Pi'en, hvis det ikke er "pi".
+# Brugeren skal være i grupperne i2c, video og input for at kunne bruge Sense HAT (det er standard).
+
+[Unit]
+Description=Positionering: vis telefoner på Sense HAT
+After=network-online.target mosquitto.service
+Wants=network-online.target
+Requires=mosquitto.service
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/opt/positioning/raspberrypi/app
+ExecStart=/usr/bin/python3 /opt/positioning/raspberrypi/app/sense_display.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

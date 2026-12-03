@@ -6,3 +6,9 @@
 
 # Hemmeligheder
 include/secrets.h
+
+# Raspberry Pi: hemmeligheder og data
+raspberrypi/app/config.toml
+raspberrypi/certs/out/
+*.csv
+__pycache__/

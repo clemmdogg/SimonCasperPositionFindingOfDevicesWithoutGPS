@@ -109,7 +109,16 @@ bool estimatePosition(const AnchorDistance* anchors, uint8_t count,
     }
     if (!ok) return false;
 
-    // Enheden antages at være inden for området
+    out.rawX = x;
+    out.rawY = y;
+
+    // Afstand fra den ubeskårne position til områdets kant (0 hvis indenfor).
+    // Bruges af gatewayen til at afvise enheder uden for området.
+    const float dx = fmaxf(fmaxf(-x, x - AREA_WIDTH_M), 0.0f);
+    const float dy = fmaxf(fmaxf(-y, y - AREA_HEIGHT_M), 0.0f);
+    out.outsideM = hypotf(dx, dy);
+
+    // Den udsendte position beskæres til området
     out.x      = clampf(x, 0.0f, AREA_WIDTH_M);
     out.y      = clampf(y, 0.0f, AREA_HEIGHT_M);
     out.errorM = rmsError(anchors, count, out.x, out.y);

@@ -1,6 +1,7 @@
 #include "network.h"
 
 #include <Arduino.h>
+#include <ESPmDNS.h>
 #include <WiFi.h>
 #include <time.h>
 
@@ -14,6 +15,7 @@ constexpr time_t VALID_TIME_AFTER = 1577836800;  // 2020-01-01
 bool wifiConnect() {
     Serial.printf("Forbinder til WiFi \"%s\" ...\n", WIFI_SSID);
     WiFi.mode(WIFI_STA);
+    WiFi.setHostname(GATEWAY_HOSTNAME);  // Navnet routeren ser (skal sættes før begin)
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
     const uint32_t start = millis();
@@ -38,6 +40,26 @@ bool wifiConnect() {
     return true;
 }
 
+bool serverLookup() {
+    // mDNS skal være startet, før ".local"-navne kan slås op. Derefter klarer ESP32'ens
+    // almindelige navneopslag dem (CONFIG_LWIP_DNS_SUPPORT_MDNS_QUERIES), så både MQTT,
+    // TLS-tjekket af certifikatet og NTP bruger navnet - og Pi'ens IP må gerne skifte.
+    static bool mdnsStarted = false;
+    if (!mdnsStarted) {
+        mdnsStarted = MDNS.begin(GATEWAY_HOSTNAME);
+        if (!mdnsStarted) Serial.println(F("mDNS: kunne ikke starte"));
+    }
+
+    IPAddress ip;
+    if (WiFi.hostByName(MQTT_HOST, ip) && ip != IPAddress(0, 0, 0, 0)) {
+        Serial.printf("Server: %s = %s\n", MQTT_HOST, ip.toString().c_str());
+        return true;
+    }
+    Serial.printf("Server: kunne ikke finde \"%s\". Er Pi'en tændt og på samme net? "
+                  "Blokerer netværket mDNS, så brug Pi'ens IP i MQTT_HOST.\n", MQTT_HOST);
+    return false;
+}
+
 bool timeSync() {
     Serial.printf("Henter tid fra %s ...\n", NTP_SERVER);
     configTime(0, 0, NTP_SERVER);  // UTC, ingen sommertid
@@ -45,7 +67,7 @@ bool timeSync() {
     const uint32_t start = millis();
     while (!timeIsValid()) {
         if (millis() - start > NTP_TIMEOUT_MS) {
-            Serial.println(F("NTP: intet svar. Har netværket internet? Ellers sæt NTP_SERVER til en lokal server."));
+            Serial.println(F("NTP: intet svar. Kører chrony på Pi'en, og er gatewayens net tilladt (allow)?"));
             return false;
         }
         delay(200);

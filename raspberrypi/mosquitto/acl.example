@@ -1,0 +1,18 @@
+# Adgangsregler for Mosquitto. Kopieres til /etc/mosquitto/acl (se raspberrypi/README.md).
+# Hver bruger får kun den adgang, den har brug for (mindste privilegium).
+
+# ESP32-gatewayen: må kun SKRIVE positioner, rå målinger og status
+user gateway
+topic write elever/casper/positioning/#
+
+# csv_logger på Pi'en: må kun LÆSE positioner
+user logger
+topic read elever/casper/positioning/lokale1/position
+
+# sense_display på Pi'en: må kun LÆSE positioner
+user display
+topic read elever/casper/positioning/lokale1/position
+
+# Til fejlsøgning og kalibrering (f.eks. mosquitto_sub fra en PC): må læse alt under projektet
+user admin
+topic read elever/casper/positioning/#

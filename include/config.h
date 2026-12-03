@@ -46,26 +46,53 @@ constexpr uint32_t ANCHOR_SEND_INTERVAL_MS = 1000;
 // Maks antal forskellige enheder ankeret holder styr på pr. interval.
 constexpr uint8_t  SNIFFER_MAX_DEVICES = 64;
 
+// ---------- Afstandsmodel (log-distance path loss) ----------
+// RSSI = A - 10 * n * log10(d)   <=>   d = 10 ^ ((A - RSSI) / (10 * n))
+//   A = RSSI målt ved 1 m, n = hvor hurtigt signalet aftager.
+// Hvert anker har sit eget A og n i ANCHORS nedenfor (antenner og placering er ikke ens).
+// Fælles standardværdier for ankre der ikke er kalibreret endnu:
+//   Forsøg 2 (02-12-2026), anker 1: A MÅLT = -56 dBm (median af 10 ved 1 m).
+//   n ANTAGET = 2,7 (typisk indendørs) – målingen ved 0,5 m kunne ikke bruges.
+// Beregning af n ud fra to målinger: n = (RSSI(1 m) - RSSI(3 m)) / 4,77
+constexpr float RSSI_AT_1M         = -56.0f;  // A (standard)
+constexpr float PATH_LOSS_EXPONENT = 2.7f;    // n (standard): ca. 2 (frit rum) til 4 (mange forhindringer)
+
+// Afstande over denne grænse beskæres (meget svage signaler giver urealistisk store afstande).
+constexpr float DISTANCE_MAX_M = 15.0f;
+
 // ---------- Område og ankre ----------
 // Koordinatsystem i meter. (0,0) = anker 1's hjørne.
+//
+//   y  A4 (0,4) ───── A3 (4,4)
+//      │                  │
+//      A1 (0,0) ───── A2 (4,0)   x
 constexpr float AREA_WIDTH_M  = 4.0f;   // x-retning
 constexpr float AREA_HEIGHT_M = 4.0f;   // y-retning
 
 struct AnchorConfig {
-    uint8_t id;      // = NODE_ID i platformio.ini (anchor1 -> 1 osv.)
-    uint8_t mac[6];  // Ankerets MAC (STA) – aflæses i Serial ved opstart ("MAC (STA)")
-    float   x;       // Placering i meter
+    uint8_t id;           // = NODE_ID i platformio.ini (anchor1 -> 1 osv.)
+    uint8_t mac[6];       // Ankerets MAC (STA) – aflæses i Serial ved opstart ("MAC (STA)")
+    float   x;            // Placering i meter
     float   y;
+    float   rssiAt1m;     // A for dette anker (dBm)
+    float   pathLossExp;  // n for dette anker
 };
 
 // Gatewayen skal kende ankrenes MAC for at kunne modtage krypteret ESP-NOW,
 // og den afviser beskeder fra ukendte afsendere.
+// Kalibrering pr. anker (03-12-2026, samme telefon og opstilling for alle):
+//   A1: 1 m = -48 dBm, 3 m = -57 dBm  ->  A = -48, n = 9 / 4,77 = 1,89 (MÅLT)
+//   A2: 1 m = -37 dBm                 ->  A = -37, n = 1,89 (antaget = A1's)
+//   A3: 1 m = -43 dBm                 ->  A = -43, n = 1,89 (antaget = A1's)
+//   A4: 1 m = -36 dBm                 ->  A = -36, n = 1,89 (antaget = A1's)
+// Op til 12 dB forskel mellem ankrene ved samme afstand – derfor kalibrering pr. anker.
 constexpr uint8_t ANCHOR_COUNT = 4;
 constexpr AnchorConfig ANCHORS[ANCHOR_COUNT] = {
-    {1, {0xCC, 0xDB, 0xA7, 0x1D, 0xFD, 0xFC}, 0.0f,          0.0f},
-    {2, {0x08, 0xB6, 0x1F, 0xF2, 0x52, 0x68}, AREA_WIDTH_M,  0.0f},
-    {3, {0xEC, 0x64, 0xC9, 0x85, 0x9C, 0xB8}, AREA_WIDTH_M,  AREA_HEIGHT_M},
-    {4, {0xE8, 0x6B, 0xEA, 0xD4, 0x30, 0x34}, 0.0f,          AREA_HEIGHT_M},
+    //    MAC                                      x              y              A        n
+    {1, {0xCC, 0xDB, 0xA7, 0x1D, 0xFD, 0xFC}, 0.0f,          0.0f,          -48.0f,  1.89f},
+    {2, {0x08, 0xB6, 0x1F, 0xF2, 0x52, 0x68}, AREA_WIDTH_M,  0.0f,          -37.0f,  1.89f},
+    {3, {0xEC, 0x64, 0xC9, 0x85, 0x9C, 0xB8}, AREA_WIDTH_M,  AREA_HEIGHT_M, -43.0f,  1.89f},
+    {4, {0xE8, 0x6B, 0xEA, 0xD4, 0x30, 0x34}, 0.0f,          AREA_HEIGHT_M, -36.0f,  1.89f},
 };
 
 // ---------- ESP-NOW ----------
@@ -74,19 +101,6 @@ constexpr uint8_t GATEWAY_MAC[6] = {0x0C, 0x8B, 0x95, 0x74, 0x16, 0x28};
 // true = beskeder krypteres med ESPNOW_PMK/ESPNOW_LMK (secrets.h). Skal være true i drift,
 // fordi beskederne indeholder rå MAC-adresser. false kun til fejlsøgning.
 constexpr bool ESPNOW_USE_ENCRYPTION = true;
-
-// ---------- Afstandsmodel (log-distance path loss) ----------
-// d = 10 ^ ((RSSI_AT_1M - rssi) / (10 * PATH_LOSS_EXPONENT))
-// Kalibreret ved forsøg 2 (02-12-2026):
-//   A er MÅLT: median af 10 målinger ved 1 m fra anker 1 = -56 dBm (spredning -58 til -55).
-//   n er ANTAGET: typisk indendørs værdi fra litteraturen (2-3,5). Målingen ved 0,5 m (-63 dBm)
-//   var svagere end ved 1 m og kunne ikke bruges til at beregne n (gav negativ n).
-//   n kan beregnes med én måling ved 3 m: n = (A - RSSI(3 m)) / 4,77
-constexpr float RSSI_AT_1M         = -56.0f;  // A: RSSI målt ved 1 m
-constexpr float PATH_LOSS_EXPONENT = 2.7f;    // n: ca. 2 (frit rum) til 4 (mange forhindringer)
-
-// Afstande over denne grænse beskæres (meget svage signaler giver urealistisk store afstande).
-constexpr float DISTANCE_MAX_M = 15.0f;
 
 // ---------- Filtrering og beregning ----------
 constexpr uint32_t RSSI_WINDOW_MS     = 3000;  // Målinger inden for dette vindue samles (median)
@@ -100,6 +114,22 @@ constexpr uint8_t  MIN_ANCHORS_FOR_FIX = 3;    // Mindst så mange ankre før po
 //                      kvadraters metode. Mere præcis med gode afstande, mere følsom for støj.
 enum class PositionMethod { WeightedCentroid, LeastSquares };
 constexpr PositionMethod POSITION_METHOD = PositionMethod::LeastSquares;
+
+// ---------- Filter: afvis usikre positioner ----------
+// RSSI-trilateration kan ikke afgøre OM en enhed er i området – en telefon langt udenfor
+// ender typisk nær midten (målt 03-12-2026: telefon 4 m udenfor gav (2.07, 1.93), err 1.66 m).
+// Positioner der bryder en af reglerne sendes ikke til MQTT (tælles i status).
+constexpr bool   POSITION_FILTER_ENABLED     = true;
+// 1) Den ubeskårne position ligger mere end dette uden for området (kun LeastSquares –
+//    WeightedCentroid kan aldrig give en position uden for ankrenes firkant).
+constexpr float  POSITION_MAX_OUTSIDE_M      = 0.5f;
+// 2) Målingerne modsiger hinanden: err (RMS-afvigelse) større end dette.
+constexpr float  POSITION_MAX_ERROR_M        = 1.0f;
+// 3) Enheden er langt fra alle ankre: afstanden til det NÆRMESTE anker er større end dette.
+//    Bruger afstand (ikke rå RSSI), fordi ankrene måler op til 12 dB forskelligt.
+//    Inde i 4x4 m er der højst 2,83 m til nærmeste anker (midten). Grænsen ligger over,
+//    så udsving ikke afviser rigtige positioner.
+constexpr float  POSITION_MAX_NEAREST_M      = 4.0f;
 
 constexpr uint32_t POSITION_INTERVAL_MS    = 1000;  // Hvor ofte positioner beregnes og sendes
 constexpr uint8_t  POSITION_MAX_DEVICES    = 64;    // Maks antal enheder der følges samtidig
@@ -135,9 +165,12 @@ constexpr bool        MQTT_PUBLISH_RAW    = true;
 
 // ---------- WiFi-forbindelse (gateway) ----------
 constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS = 20000;
+// Gatewayens eget navn på netværket (DHCP og mDNS: positioning-gateway.local)
+constexpr const char* GATEWAY_HOSTNAME = "positioning-gateway";
 
 // ---------- Tid (NTP) ----------
-// Har netværket ikke internetadgang, så sæt den til en lokal NTP-server (f.eks. Raspberry Pi'en).
-constexpr const char* NTP_SERVER = "pool.ntp.org";
+// Raspberry Pi'en er både MQTT- og NTP-server (chrony), så samme adresse bruges til begge.
+// Uden Pi'en kan den sættes til f.eks. "pool.ntp.org" (kræver internet).
+constexpr const char* NTP_SERVER = MQTT_HOST;
 constexpr uint32_t    NTP_TIMEOUT_MS = 10000;
 // Tidsstempler sendes altid i UTC (ISO 8601), så ingen tidszone her.

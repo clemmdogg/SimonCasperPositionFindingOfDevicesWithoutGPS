@@ -12,10 +12,13 @@
 #define WIFI_SSID     "dit-netvaerk"
 #define WIFI_PASSWORD "dit-password"
 
-// ---------- MQTT-broker (lokal server) ----------
-#define MQTT_HOST     "192.168.1.100"
+// ---------- MQTT-broker (Raspberry Pi'en) ----------
+// Pi'ens værtsnavn. ".local"-navne findes med mDNS, så Pi'en kan få skiftende IP via DHCP.
+// Navnet skal stå i servercertifikatet (raspberrypi/certs/make_certs.sh).
+// Pi'en er også NTP-server (NTP_SERVER = MQTT_HOST i config.h).
+#define MQTT_HOST     "simoncasper-pi.local"
 #define MQTT_PORT     8883
-#define MQTT_USER     "brugernavn"
+#define MQTT_USER     "gateway"
 #define MQTT_PASSWORD "password"
 
 // CA-certifikat til TLS (bruges når MQTT_USE_TLS = true i config.h).

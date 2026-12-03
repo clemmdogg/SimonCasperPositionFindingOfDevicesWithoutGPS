@@ -2,6 +2,19 @@
 
 Indendørs positionsbestemmelse af mobilenheder ud fra WiFi-signalstyrke (RSSI) med 5 ESP32'er:
 4 ankre i hjørnerne og 1 gateway, der beregner positionen og sender den til MQTT.
+En Raspberry Pi er MQTT-server (TLS) og NTP-server, gemmer positionerne i CSV-filer og
+viser telefonerne på en Sense HAT (8x8 LED).
+
+```
+Anker 1-4 ──ESP-NOW (krypteret)──► Gateway ──MQTT/TLS──► Raspberry Pi ──► CSV-filer
+(sniffer RSSI)                     (position)             (Mosquitto)  └─► Sense HAT 8x8
+```
+
+| Del | Dokumentation |
+|---|---|
+| ESP32 (ankre og gateway) | Denne fil |
+| Raspberry Pi (broker, NTP, CSV, Sense HAT) | [raspberrypi/README.md](raspberrypi/README.md) |
+| Dataformat (topics, JSON, CSV) | [docs/dataformat.md](docs/dataformat.md) |
 
 ## Projektstruktur
 
@@ -17,6 +30,8 @@ src/
   anchor/                 Kode kun til ankrene
   gateway/                Kode kun til gatewayen
 log/                      Logbog (én fil pr. dag)
+docs/dataformat.md        MQTT-topics, JSON-felter og CSV-kolonner (fælles for ESP32 og Pi)
+raspberrypi/              MQTT-broker, NTP, CSV-log og Sense HAT-visning (se raspberrypi/README.md)
 ```
 
 ## Opsætning
