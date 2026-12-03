@@ -1,5 +1,5 @@
 # Viser positioner på Sense HAT'ens 8x8 LED'er. Installeres i /etc/systemd/system/ (se raspberrypi/README.md).
-# RET "User=" til jeres brugernavn på Pi'en, hvis det ikke er "pi".
+# RET "User=" til jeres brugernavn på Pi'en, hvis det ikke er "simoncasper".
 # Brugeren skal være i grupperne i2c, video og input for at kunne bruge Sense HAT (det er standard).
 
 [Unit]
@@ -10,7 +10,7 @@ Requires=mosquitto.service
 
 [Service]
 Type=simple
-User=pi
+User=simoncasper
 WorkingDirectory=/opt/positioning/raspberrypi/app
 ExecStart=/usr/bin/python3 /opt/positioning/raspberrypi/app/sense_display.py
 Restart=always

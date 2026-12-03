@@ -170,7 +170,7 @@ python3 sense_display.py
 
 ### 8. Automatisk start (systemd)
 
-Ret `User=pi` i begge `.service`-filer, hvis jeres brugernavn er et andet. Derefter:
+Ret `User=simoncasper` i begge `.service`-filer, hvis jeres brugernavn er et andet. Derefter:
 
 ```bash
 sudo cp /opt/positioning/raspberrypi/systemd/*.service /etc/systemd/system/
