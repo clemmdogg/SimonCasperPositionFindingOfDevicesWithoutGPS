@@ -6,3 +6,5 @@
 *.service  text eol=lf
 raspberrypi/mosquitto/*  text eol=lf
 raspberrypi/chrony/*     text eol=lf
+Makefile   text eol=lf
+*.1        text eol=lf

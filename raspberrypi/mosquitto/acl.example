@@ -9,9 +9,10 @@ topic write elever/casper/positioning/#
 user logger
 topic read elever/casper/positioning/lokale1/position
 
-# sense_display på Pi'en: må kun LÆSE positioner
+# sense_display på Pi'en: må kun LÆSE positioner og gatewayens status (visningerne "ankre" og "antal")
 user display
 topic read elever/casper/positioning/lokale1/position
+topic read elever/casper/positioning/lokale1/status
 
 # Til fejlsøgning og kalibrering (f.eks. mosquitto_sub fra en PC): må læse alt under projektet
 user admin

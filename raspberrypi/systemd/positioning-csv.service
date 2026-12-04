@@ -1,20 +1,25 @@
-# Gemmer positioner fra MQTT i CSV-filer. Installeres i /etc/systemd/system/ (se raspberrypi/README.md).
+# Gemmer positioner fra MQTT i CSV-filer.
+# Installeres med "sudo make install" i raspberrypi/ (se README.md og man positioning-csv).
 # RET "User=" til jeres brugernavn på Pi'en, hvis det ikke er "simoncasper".
 
 [Unit]
 Description=Positionering: gem positioner fra MQTT i CSV-filer
-After=network-online.target mosquitto.service
-Wants=network-online.target
+Documentation=man:positioning-csv(1)
+# Requires: uden broker ingen data. Stoppes/genstartes mosquitto, sker det samme her.
+# After: start først, når brokeren er startet (Requires alene bestemmer ikke rækkefølgen).
 Requires=mosquitto.service
+After=mosquitto.service network-online.target
+Wants=network-online.target
 
 [Service]
 Type=simple
 User=simoncasper
-WorkingDirectory=/opt/positioning/raspberrypi/app
-ExecStart=/usr/bin/python3 /opt/positioning/raspberrypi/app/csv_logger.py
+ExecStart=/usr/local/bin/positioning-csv
 # Opretter /var/lib/positioning med brugeren som ejer (data_dir i config.toml)
 StateDirectory=positioning
-Restart=always
+KillSignal=SIGTERM
+TimeoutStopSec=15
+Restart=on-failure
 RestartSec=5
 
 [Install]

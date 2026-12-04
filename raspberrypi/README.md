@@ -21,15 +21,18 @@ Dataformatet (topics, JSON-felter, CSV-kolonner) er beskrevet i [../docs/datafor
 
 ```
 raspberrypi/
+  Makefile                     Installerer og styrer det hele (make help)
   certs/make_certs.sh          Laver CA og servercertifikat (TLS)
   mosquitto/positioning.conf   Mosquitto-konfiguration     -> /etc/mosquitto/conf.d/
   mosquitto/acl.example        Adgangsregler               -> /etc/mosquitto/acl
   chrony/positioning.conf      NTP-server                  -> /etc/chrony/conf.d/
   app/common.py                Fælles kode: config, MQTT, parsing
-  app/csv_logger.py            CSV-log
-  app/sense_display.py         Sense HAT-visning
+  app/csv_logger.py            CSV-log                     -> kommandoen positioning-csv
+  app/sense_display.py         Sense HAT-visning           -> kommandoen positioning-display
   app/config.example.toml      Skabelon -> app/config.toml (passwords, stier, farver)
   systemd/*.service            Starter programmerne automatisk ved boot
+  man/*.1                      Man pages                   -> man positioning-display
+  tools/demo_publish.sh        Sender testdata uden ESP32'erne (make demo)
 ```
 
 ## Krav
@@ -152,7 +155,7 @@ sudo chronyc clients  # viser hvem der har spurgt (gatewayen, når den kører) �
 sidste nedlukning, og så bliver tidsstemplerne forkerte. Sørg for internet ved opstart – eller
 monter et RTC-modul, hvis systemet skal køre helt offline.
 
-### 7. Programmerne (csv_logger og sense_display)
+### 7. Programmernes konfiguration
 
 ```bash
 cd /opt/positioning/raspberrypi/app
@@ -160,26 +163,46 @@ cp config.example.toml config.toml
 nano config.toml      # indsæt passwords for logger og display (fra trin 5)
 ```
 
-Test først manuelt (stop med Ctrl+C):
+`username` skal være MQTT-brugerne **`logger`** og **`display`** fra trin 5 – ikke Linux-brugeren
+`simoncasper`. Mosquitto har sine egne brugere.
 
-```bash
-sudo mkdir -p /var/lib/positioning && sudo chown $USER: /var/lib/positioning
-python3 csv_logger.py
-python3 sense_display.py
-```
-
-### 8. Automatisk start (systemd)
+### 8. Installér med make
 
 Ret `User=simoncasper` i begge `.service`-filer, hvis jeres brugernavn er et andet. Derefter:
 
 ```bash
-sudo cp /opt/positioning/raspberrypi/systemd/*.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now positioning-csv positioning-display
-systemctl status positioning-csv positioning-display
+cd /opt/positioning/raspberrypi
+sudo make all         # broker + NTP + kommandoer + man pages + services, og start
+make status           # skal vise "active (running)" for mosquitto og begge services
+```
+
+`make help` viser alle targets:
+
+| Target | Gør |
+|---|---|
+| `sudo make all` | Alt nedenfor: `broker`, `ntp`, `install`, `start` |
+| `sudo make broker` | Installerer Mosquitto + vores konfiguration og ACL (`passwd` og certifikater røres ikke) |
+| `sudo make ntp` | Installerer chrony som NTP-server |
+| `sudo make install` | Kommandoerne i `/usr/local/bin`, man pages og systemd-services (enable) |
+| `sudo make start` / `stop` / `restart` | Styrer de to services |
+| `make status` | Status for broker og services |
+| `sudo make uninstall` | Fjerner services, kommandoer og man pages (ikke broker, data eller config) |
+| `make demo` | Sender testdata uden ESP32'erne (spørger om gateway-password) |
+
+Efter `make install` kan programmerne startes **ved navn** fra kommandolinjen (stop først servicen,
+så de ikke kæmper om LED'erne):
+
+```bash
+sudo make stop
+positioning-display -t ankre      # Ctrl+C stopper: viser "Stop" og slukker LED'erne
+positioning-csv -d /tmp/test
+man positioning-display
+sudo make start
 ```
 
 Log: `journalctl -u positioning-csv -f` og `journalctl -u positioning-display -f`
+
+**Efter `git pull`:** `sudo make install restart` (installerer evt. nye man pages/services og genstarter).
 
 ### 9. Gatewayen (på PC'en)
 
@@ -209,14 +232,70 @@ MQTT: forbundet.
 
 ## Sense HAT-visningen
 
-- Kvadratet deles i 8 x 8 felter. Ved 4 x 4 m er hvert felt 0,5 x 0,5 m.
-- Farve efter antal telefoner i feltet: **grøn** = 1, **gul** = 2, **rød** = 3 eller flere.
-- En lampe slukker, når der ikke er kommet en position for telefonen i `timeout_s` sekunder.
+Tre visninger. Skift med **joystickets midterknap** (bogstavet P, A eller # vises kort), eller vælg
+ved start med `-t`:
+
+| Visning | Topic | Viser |
+|---|---|---|
+| `position` | `.../position` | Telefonerne i kvadratet. 8 x 8 felter á 0,5 x 0,5 m. **Grøn** = 1, **gul** = 2, **rød** = 3+ telefoner i feltet |
+| `ankre` | `.../status` | Hjørnerne = A1-A4 (**grøn** = hørt inden for `anchor_ok_s`, **rød** = ikke hørt, **grå** = ukendt). Midten = gatewayen (**grøn** = sender status, **rød** = ingen status i `status_timeout_s`) |
+| `antal` | `.../status` | Antal telefoner, gatewayen hører lige nu, som tal. `--` = ingen status |
+
+- **Joystick op/højre/ned/venstre** drejer visningen 0/90/180/270 grader.
+- En lampe i `position` slukker, når der ikke er kommet en position for telefonen i `timeout_s` sekunder.
   Gatewayen sender kun positioner for telefoner **inde** i kvadratet.
-- `flip_y = true` viser anker 1 nederst. Passer billedet ikke med lokalet, så ret `rotation`.
+- `flip_y = true` viser anker 1 nederst til venstre.
+- Status kommer kun hvert 30. sekund, så `ankre` og `antal` opdateres langsommere end `position`.
 
 Uden Sense HAT (f.eks. på en PC) tegnes gitteret i terminalen, så programmet kan testes:
 `pip install paho-mqtt` og `python3 sense_display.py`.
+
+## Test uden ESP32'erne
+
+```bash
+cd /opt/positioning/raspberrypi
+make demo        # spørger om gateway-password; stop med Ctrl+C
+```
+
+En telefon går rundt langs kanten, én står i midten, og anker 3 skifter mellem grøn og rød hvert 20. sekund.
+Fra en PC (med `mosquitto-clients` og `ca.crt` fra Pi'en):
+
+```bash
+MQTT_HOST=simoncasper-pi.local MQTT_PORT=8883 MQTT_CAFILE=ca.crt ./tools/demo_publish.sh
+```
+
+Eller én enkelt position i midten:
+
+```bash
+mosquitto_pub -h localhost -u gateway -P '<gateway-password>' \
+  -t elever/casper/positioning/lokale1/position \
+  -m '{"id":"test","ts":"2026-12-04T10:00:00Z","x":2,"y":2,"anchors":4,"err":0.1}'
+```
+
+## Services: systemd og init.d
+
+Begge programmer kører som **systemd-services**. De er beskrevet i `systemd/*.service`:
+
+```ini
+Requires=mosquitto.service              # uden broker ingen data; stoppes mosquitto, stoppes vi også
+After=mosquitto.service network-online.target   # start først, når brokeren kører
+Wants=network-online.target             # netværk er ønsket, men ikke et krav
+```
+
+`Requires=` bestemmer **afhængigheden**, `After=` bestemmer **rækkefølgen** – de to bruges sammen.
+`Wants=` er en blød afhængighed: servicen starter, også selvom netværket ikke er klar.
+
+| | **init.d** (SysV init, ældre) | **systemd** (Raspberry Pi OS i dag) |
+|---|---|---|
+| Beskrivelse | Et shell-script i `/etc/init.d/` med `start`, `stop`, `status` skrevet i hånden | En deklarativ unit-fil (`.service`) – man beskriver *hvad*, ikke *hvordan* |
+| Rækkefølge | Nummererede links (`S20...`) i `/etc/rcN.d/`; startes én ad gangen | Afhængigheder (`Requires=`, `After=`, `Wants=`); uafhængige services startes parallelt |
+| Stop | Scriptet skal selv finde processen (PID-fil) og sende signal | systemd kender processen og sender `SIGTERM` (`KillSignal=`), derefter `SIGKILL` efter `TimeoutStopSec=` |
+| Genstart ved fejl | Skal programmeres selv | `Restart=on-failure` |
+| Log | Hver service logger selv til en fil | Alt på stdout havner i journalen: `journalctl -u <service>` |
+| Kørsel som bruger | `su`/`start-stop-daemon` i scriptet | `User=` |
+
+Derfor er vores programmer simple: de skriver til stdout og stopper pænt på `SIGTERM` – resten
+(opstart ved boot, rækkefølge, genstart, log) klarer systemd.
 
 ## Fejlsøgning
 
@@ -230,6 +309,8 @@ Uden Sense HAT (f.eks. på en PC) tegnes gitteret i terminalen, så programmet k
 | csv_logger/display: `forbindelse afvist` | Passwords i `config.toml` = brugerne `logger`/`display`. |
 | Ingen CSV-filer | `journalctl -u positioning-csv` – kan brugeren skrive i `data_dir`? |
 | Sense HAT lyser ikke | `journalctl -u positioning-display` – står der "Bruger Sense HAT"? Er brugeren i gruppen `i2c`? |
+| Visningen `ankre` er grå med rød midte, og `antal` viser `--` | Ingen status modtaget. Har `display` læseret til `.../status` i ACL'en? Kør `sudo make broker` (kopierer den nye ACL). |
+| Joysticket gør ingenting | Står der "Bruger Sense HAT" i loggen? Er brugeren i gruppen `input`? Kører programmet to gange (service + manuelt)? |
 
 ## Sikkerhed
 
@@ -250,4 +331,5 @@ Uden Sense HAT (f.eks. på en PC) tegnes gitteret i terminalen, så programmet k
 - **Anden lagring** (f.eks. SQLite eller InfluxDB i stedet for CSV): udskift `CsvLogger`-klassen –
   MQTT-delen er uændret.
 - **Andet display**: udskift `open_display()` i `sense_display.py` – den skal blot have
-  `set_pixels`, `set_rotation` og `clear`.
+  `set_pixels`, `set_rotation`, `clear`, `show_letter`, `show_message` og evt. `stick`.
+- **Ny visning**: tilføj navnet i `VIEWS` og en `..._pixels()`-metode i `Viewer` i `sense_display.py`.

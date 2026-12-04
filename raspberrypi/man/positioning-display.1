@@ -1,0 +1,145 @@
+.TH POSITIONING-DISPLAY 1 "December 2026" "positioning 1.0" "Positionering uden GPS"
+.SH NAVN
+positioning-display \- vis telefoners position, ankerstatus eller antal telefoner på Sense HAT
+.SH SYNOPSIS
+.B positioning-display
+.RB [ \-t
+.IR visning ]
+.RB [ \-c
+.IR config.toml ]
+.RB [ \-r
+.IR grader ]
+.RB [ \-\-timeout
+.IR sek ]
+.RB [ \-V ]
+.RB [ \-h ]
+.SH BESKRIVELSE
+.B positioning-display
+abonnerer på MQTT-brokeren på Raspberry Pi'en og viser data fra
+positioneringssystemet på Sense HAT'ens 8x8 LED-matrix.
+ESP32-gatewayen udgiver telefonernes positioner og sin egen status;
+programmet viser dem i én af tre visninger:
+.TP
+.B position
+Topic
+.IR .../lokale1/position .
+Kvadratet (f.eks. 4 x 4 m) deles i 8 x 8 felter på 0,5 x 0,5 m.
+Hver telefon tænder lampen i sit felt.
+Farven viser antal telefoner i feltet: grøn = 1, gul = 2, rød = 3 eller flere.
+En lampe slukkes, når der ikke er kommet en position for telefonen i
+.I timeout_s
+sekunder. Anker 1 (0, 0) er nederst til venstre.
+.TP
+.B ankre
+Topic
+.IR .../lokale1/status .
+De fire hjørner er ankrene A1\-A4: grøn = hørt inden for
+.I anchor_ok_s
+sekunder, rød = ikke hørt, grå = ukendt.
+Midten er gatewayen: grøn = sender status, rød = ingen status i
+.I status_timeout_s
+sekunder.
+.TP
+.B antal
+Topic
+.IR .../lokale1/status .
+Antal telefoner, gatewayen hører lige nu, vist som tal (0\-99).
+"\-\-" betyder, at der ikke er kommet status fra gatewayen.
+.SH TILVALG
+.TP
+.BI "\-t, \-\-view " visning
+Visning at starte med:
+.BR position ,
+.B ankre
+eller
+.BR antal .
+Standard:
+.I view
+i config.toml, ellers
+.BR position .
+En ugyldig værdi giver en fejlmeddelelse og exit-kode 2.
+.TP
+.BI "\-c, \-\-config " fil
+Konfigurationsfil. Standard:
+.I config.toml
+ved siden af programmet.
+.TP
+.BI "\-r, \-\-rotation " grader
+Drej visningen 0, 90, 180 eller 270 grader. Standard:
+.I rotation
+i config.toml.
+.TP
+.BI "\-\-timeout " sek
+Sluk en telefons lampe efter så mange sekunder uden ny position. Skal være større end 0.
+.TP
+.B "\-V, \-\-version"
+Vis version og afslut.
+.TP
+.B "\-h, \-\-help"
+Vis kort hjælp og afslut.
+.SH JOYSTICK
+.TP
+.B Midterknap
+Skift til næste visning (position \-> ankre \-> antal).
+Visningens bogstav (P, A eller #) vises kort.
+.TP
+.B Op / højre / ned / venstre
+Drej visningen 0 / 90 / 180 / 270 grader.
+.SH SIGNALER
+.B SIGINT
+(Ctrl+C) og
+.B SIGTERM
+(\fBsystemctl stop\fR,
+.BR kill )
+fanges. Programmet afbryder MQTT-forbindelsen, skriver "Stop" på LED'erne
+og slukker dem, før det afslutter.
+.SH FILER
+.TP
+.I /opt/positioning/raspberrypi/app/config.toml
+MQTT-forbindelse, brugernavn/password og indstillinger i afsnittet
+.BR [display] .
+Skabelon:
+.IR config.example.toml .
+.TP
+.I /etc/systemd/system/positioning-display.service
+Kører programmet som service.
+.SH EKSEMPLER
+Start med ankerstatus:
+.PP
+.RS
+.B positioning-display \-t ankre
+.RE
+.PP
+Kør som service og følg loggen:
+.PP
+.RS
+.B sudo systemctl start positioning-display
+.br
+.B journalctl \-u positioning-display \-f
+.RE
+.PP
+Test uden ESP32'erne \- send en position i midten af kvadratet:
+.PP
+.RS
+.nf
+mosquitto_pub \-h localhost \-u gateway \-P <password> \\
+  \-t elever/casper/positioning/lokale1/position \\
+  \-m '{"id":"test","ts":"2026-12-04T10:00:00Z","x":2,"y":2,"anchors":4,"err":0.1}'
+.fi
+.RE
+.SH EXIT-KODER
+.TP
+.B 0
+Stoppet normalt (signal).
+.TP
+.B 1
+Fejl i config.toml, eller filen mangler.
+.TP
+.B 2
+Ugyldig kommandolinje.
+.SH SE OGSÅ
+.BR positioning-csv (1),
+.BR mosquitto_sub (1),
+.BR mosquitto_pub (1),
+.BR systemctl (1),
+.BR journalctl (1)

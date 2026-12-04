@@ -1,19 +1,26 @@
-# Viser positioner på Sense HAT'ens 8x8 LED'er. Installeres i /etc/systemd/system/ (se raspberrypi/README.md).
+# Viser data fra positioneringssystemet på Sense HAT'ens 8x8 LED'er.
+# Installeres med "sudo make install" i raspberrypi/ (se README.md og man positioning-display).
 # RET "User=" til jeres brugernavn på Pi'en, hvis det ikke er "simoncasper".
-# Brugeren skal være i grupperne i2c, video og input for at kunne bruge Sense HAT (det er standard).
+# Brugeren skal være i grupperne i2c, video og input for at kunne bruge Sense HAT og joystick (det er standard).
 
 [Unit]
 Description=Positionering: vis telefoner på Sense HAT
-After=network-online.target mosquitto.service
-Wants=network-online.target
+Documentation=man:positioning-display(1)
+# Requires: displayet kan ikke få data uden brokeren. Stoppes/genstartes mosquitto, sker det samme her.
+# After: start først, når brokeren er startet (Requires alene bestemmer ikke rækkefølgen).
 Requires=mosquitto.service
+After=mosquitto.service network-online.target
+# Wants: netværket er rart at have, men displayet starter også uden
+Wants=network-online.target
 
 [Service]
 Type=simple
 User=simoncasper
-WorkingDirectory=/opt/positioning/raspberrypi/app
-ExecStart=/usr/bin/python3 /opt/positioning/raspberrypi/app/sense_display.py
-Restart=always
+ExecStart=/usr/local/bin/positioning-display
+# systemctl stop sender SIGTERM; programmet viser "Stop" og slukker LED'erne inden for få sekunder
+KillSignal=SIGTERM
+TimeoutStopSec=15
+Restart=on-failure
 RestartSec=5
 
 [Install]

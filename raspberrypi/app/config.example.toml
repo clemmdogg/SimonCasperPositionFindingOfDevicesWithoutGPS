@@ -9,6 +9,8 @@ tls = false
 # Bruges kun når tls = true (f.eks. hvis programmerne flyttes til en anden maskine, port 8883)
 ca_file = "/etc/mosquitto/certs/ca.crt"
 topic_position = "elever/casper/positioning/lokale1/position"
+# Gatewayens status (hvert 30. sekund) - bruges af visningerne "ankre" og "antal"
+topic_status = "elever/casper/positioning/lokale1/status"
 
 [csv_logger]
 username = "logger"
@@ -21,16 +23,22 @@ retention_days = 30
 [display]
 username = "display"
 password = "SKIFT-MIG"
+# Visning ved start: "position", "ankre" eller "antal" (kan ændres med -t og med joystickets midterknap)
+view = "position"
 # Skal passe med AREA_WIDTH_M / AREA_HEIGHT_M i include/config.h
 area_width_m = 4.0
 area_height_m = 4.0
 # En lampe slukkes, når der ikke er kommet en position for id'et i så mange sekunder
 timeout_s = 5.0
-# Hvor ofte LED'erne opdateres
+# Hvor ofte LED'erne opdateres (og joysticket læses)
 refresh_s = 0.2
+# Visningen "ankre": et anker er grønt, hvis det er hørt inden for så mange sekunder
+anchor_ok_s = 10
+# Gatewayen er rød (og ankrene grå), hvis der ikke er kommet status i så mange sekunder
+status_timeout_s = 90
 # y = 0 (anker 1) skal være nederst på LED'erne – række 0 på Sense HAT er øverst
 flip_y = true
-# Drej billedet (0, 90, 180, 270), så det passer med hvordan Pi'en ligger i forhold til lokalet
+# Drej billedet (0, 90, 180, 270) ved start. Kan ændres med joysticket (op/højre/ned/venstre) og -r
 rotation = 0
 # Farver (R, G, B) efter antal telefoner i samme felt
 color_one   = [0, 180, 0]    # 1 telefon: grøn

@@ -1,0 +1,106 @@
+.TH POSITIONING-CSV 1 "December 2026" "positioning 1.0" "Positionering uden GPS"
+.SH NAVN
+positioning-csv \- gem telefoners positioner fra MQTT i CSV-filer
+.SH SYNOPSIS
+.B positioning-csv
+.RB [ \-c
+.IR config.toml ]
+.RB [ \-t
+.IR topic ]
+.RB [ \-d
+.IR mappe ]
+.RB [ \-r
+.IR dage ]
+.RB [ \-V ]
+.RB [ \-h ]
+.SH BESKRIVELSE
+.B positioning-csv
+abonnerer på position-topic'et på MQTT-brokeren og skriver hver position
+som en række i en CSV-fil. Der laves én fil pr. dag (UTC):
+.IR positions-ÅÅÅÅ-MM-DD.csv .
+.PP
+Kolonner:
+.BR id ,
+.BR ts ,
+.BR x ,
+.BR y ,
+.BR anchors ,
+.BR err .
+.I id
+er et tilfældigt id fra gatewayen (ikke telefonens MAC-adresse),
+.I ts
+er UTC i ISO 8601, og
+.IR x ,
+.I y
+og
+.I err
+er i meter.
+.PP
+Filer ældre end
+.I retention_days
+slettes automatisk (dataminimering, GDPR).
+.SH TILVALG
+.TP
+.BI "\-c, \-\-config " fil
+Konfigurationsfil. Standard:
+.I config.toml
+ved siden af programmet.
+.TP
+.BI "\-t, \-\-topic " topic
+MQTT-topic med positioner. Standard:
+.I topic_position
+i config.toml.
+.TP
+.BI "\-d, \-\-data\-dir " mappe
+Mappe til CSV-filerne. Standard:
+.I data_dir
+i config.toml.
+.TP
+.BI "\-r, \-\-retention " dage
+Slet filer ældre end så mange dage. Skal være mindst 1.
+.TP
+.B "\-V, \-\-version"
+Vis version og afslut.
+.TP
+.B "\-h, \-\-help"
+Vis kort hjælp og afslut.
+.SH SIGNALER
+.B SIGINT
+(Ctrl+C) og
+.B SIGTERM
+(\fBsystemctl stop\fR,
+.BR kill )
+fanges. Programmet afbryder MQTT-forbindelsen pænt og afslutter.
+Hver række skrives og lukkes med det samme, så intet går tabt.
+.SH FILER
+.TP
+.I /opt/positioning/raspberrypi/app/config.toml
+Afsnittene
+.B [mqtt]
+og
+.BR [csv_logger] .
+.TP
+.I /var/lib/positioning/
+Standard-mappe til CSV-filerne (oprettes af systemd).
+.TP
+.I /etc/systemd/system/positioning-csv.service
+Kører programmet som service.
+.SH EKSEMPLER
+.nf
+positioning-csv \-d /tmp/test \-r 7
+tail \-f /var/lib/positioning/positions\-$(date \-u +%F).csv
+journalctl \-u positioning-csv \-f
+.fi
+.SH EXIT-KODER
+.TP
+.B 0
+Stoppet normalt (signal).
+.TP
+.B 1
+Fejl i config.toml, eller filen mangler.
+.TP
+.B 2
+Ugyldig kommandolinje.
+.SH SE OGSÅ
+.BR positioning-display (1),
+.BR mosquitto_sub (1)
