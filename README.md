@@ -13,6 +13,7 @@ Anker 1-4 ──ESP-NOW (krypteret)──► Gateway ──MQTT/TLS──► Ras
 | Dokument | Indhold |
 |---|---|
 | Denne fil | ESP32'erne: opsætning, brug og konfiguration |
+| [docs/rapport.md](docs/rapport.md) | Rapport (udkast): IoT-delen og Linux embedded-delen |
 | [raspberrypi/README.md](raspberrypi/README.md) | Raspberry Pi: broker, NTP, CSV-log, Sense HAT, Makefile |
 | [docs/arkitektur.md](docs/arkitektur.md) | Arkitektur, teknologivalg, dataprocessen, udbygning, krav til datalagring |
 | [docs/datasikkerhed.md](docs/datasikkerhed.md) | Persondata, GDPR, adgang og beskyttelse, kendte svagheder |
