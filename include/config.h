@@ -80,19 +80,20 @@ struct AnchorConfig {
 
 // Gatewayen skal kende ankrenes MAC for at kunne modtage krypteret ESP-NOW,
 // og den afviser beskeder fra ukendte afsendere.
-// Kalibrering pr. anker (03-12-2026, samme telefon og opstilling for alle):
-//   A1: 1 m = -48 dBm, 3 m = -57 dBm  ->  A = -48, n = 9 / 4,77 = 1,89 (MÅLT)
-//   A2: 1 m = -37 dBm                 ->  A = -37, n = 1,89 (antaget = A1's)
-//   A3: 1 m = -43 dBm                 ->  A = -43, n = 1,89 (antaget = A1's)
-//   A4: 1 m = -36 dBm                 ->  A = -36, n = 1,89 (antaget = A1's)
-// Op til 12 dB forskel mellem ankrene ved samme afstand – derfor kalibrering pr. anker.
+// Kalibrering (04-12-2026): telefonen midt i kvadratet (2, 2) = 2,83 m fra alle ankre.
+//   Median-RSSI i midten:  A1 -60, A2 -55, A3 -47, A4 -46 dBm
+//   n = 3,0 for alle (typisk indendørs; gennemsnittet af målingerne gav ca. 3,0).
+//   A beregnes, så midten giver præcis 2,83 m:  A = RSSI(midte) + 10 · 3,0 · log10(2,83) = RSSI + 13,6
+// Hvorfor ikke 1 m-målingerne (A1 -38, A2 -39, A3 -42, A4 -34)? De gav n fra 1,1 til 4,9 for de
+// fire ankre - ikke fysisk muligt. Én måling tæt på ankeret er for følsom for telefonens retning.
+// Tidligere (03-12): A1 (gammelt board CC:DB:A7:1D:FD:FC) -48, A2 -37, A3 -43, A4 -36, n = 1,89.
 constexpr uint8_t ANCHOR_COUNT = 4;
 constexpr AnchorConfig ANCHORS[ANCHOR_COUNT] = {
     //    MAC                                      x              y              A        n
-    {1, {0xCC, 0xDB, 0xA7, 0x1D, 0xFD, 0xFC}, 0.0f,          0.0f,          -48.0f,  1.89f},
-    {2, {0x08, 0xB6, 0x1F, 0xF2, 0x52, 0x68}, AREA_WIDTH_M,  0.0f,          -37.0f,  1.89f},
-    {3, {0xEC, 0x64, 0xC9, 0x85, 0x9C, 0xB8}, AREA_WIDTH_M,  AREA_HEIGHT_M, -43.0f,  1.89f},
-    {4, {0xE8, 0x6B, 0xEA, 0xD4, 0x30, 0x34}, 0.0f,          AREA_HEIGHT_M, -36.0f,  1.89f},
+    {1, {0xEC, 0x64, 0xC9, 0x85, 0xE2, 0x14}, 0.0f,          0.0f,          -46.4f,  3.0f},
+    {2, {0x08, 0xB6, 0x1F, 0xF2, 0x52, 0x68}, AREA_WIDTH_M,  0.0f,          -41.4f,  3.0f},
+    {3, {0xEC, 0x64, 0xC9, 0x85, 0x9C, 0xB8}, AREA_WIDTH_M,  AREA_HEIGHT_M, -33.4f,  3.0f},
+    {4, {0xE8, 0x6B, 0xEA, 0xD4, 0x30, 0x34}, 0.0f,          AREA_HEIGHT_M, -32.4f,  3.0f},
 };
 
 // ---------- ESP-NOW ----------
