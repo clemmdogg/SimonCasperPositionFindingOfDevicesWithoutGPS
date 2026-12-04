@@ -15,8 +15,10 @@ Wants=network-online.target
 Type=simple
 User=simoncasper
 ExecStart=/usr/local/bin/positioning-csv
-# Opretter /var/lib/positioning med brugeren som ejer (data_dir i config.toml)
+# Opretter /var/lib/positioning med brugeren som ejer (data_dir i config.toml).
+# 0750: kun servicens bruger (og gruppe) kan læse CSV-filerne – de indeholder lokaliseringsdata.
 StateDirectory=positioning
+StateDirectoryMode=0750
 KillSignal=SIGTERM
 TimeoutStopSec=15
 Restart=on-failure

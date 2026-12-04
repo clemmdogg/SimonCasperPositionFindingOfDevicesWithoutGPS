@@ -24,7 +24,7 @@
 
 // ---------- Debug ----------
 // true = skriv ekstra info (inkl. rå MAC-adresser) til Serial. SKAL være false i drift.
-constexpr bool DEBUG_LOG = true;
+constexpr bool DEBUG_LOG = false;
 constexpr uint32_t SERIAL_BAUD = 115200;
 
 // ---------- WiFi-kanal ----------
@@ -49,13 +49,8 @@ constexpr uint8_t  SNIFFER_MAX_DEVICES = 64;
 // ---------- Afstandsmodel (log-distance path loss) ----------
 // RSSI = A - 10 * n * log10(d)   <=>   d = 10 ^ ((A - RSSI) / (10 * n))
 //   A = RSSI målt ved 1 m, n = hvor hurtigt signalet aftager.
-// Hvert anker har sit eget A og n i ANCHORS nedenfor (antenner og placering er ikke ens).
-// Fælles standardværdier for ankre der ikke er kalibreret endnu:
-//   Forsøg 2 (02-12-2026), anker 1: A MÅLT = -56 dBm (median af 10 ved 1 m).
-//   n ANTAGET = 2,7 (typisk indendørs) – målingen ved 0,5 m kunne ikke bruges.
-// Beregning af n ud fra to målinger: n = (RSSI(1 m) - RSSI(3 m)) / 4,77
-constexpr float RSSI_AT_1M         = -56.0f;  // A (standard)
-constexpr float PATH_LOSS_EXPONENT = 2.7f;    // n (standard): ca. 2 (frit rum) til 4 (mange forhindringer)
+// A og n sættes PR. ANKER i ANCHORS nedenfor (kolonnerne A og n) - antenner og placering er ikke ens.
+// Beregningen sker i src/gateway/distance_model.h. Kalibreringsforsøgene står i logbogen (02-12, 03-12, 04-12).
 
 // Afstande over denne grænse beskæres (meget svage signaler giver urealistisk store afstande).
 constexpr float DISTANCE_MAX_M = 15.0f;
@@ -146,7 +141,7 @@ constexpr bool     ID_ROTATE_DAILY   = true;                  // Nulstil hele ta
 // false = alle enheder på kanalen registreres (normal drift).
 // true  = kun MAC-adresserne i WHITELIST_MACS (secrets.h) behandles, f.eks. ved kalibrering
 //         med egne telefoner, så andres enheder ikke forstyrrer målingerne.
-constexpr bool USE_WHITELIST = true;
+constexpr bool USE_WHITELIST = false;
 
 // ---------- MQTT ----------
 constexpr const char* MQTT_CLIENT_ID      = "elever/casper/positioning-gateway";

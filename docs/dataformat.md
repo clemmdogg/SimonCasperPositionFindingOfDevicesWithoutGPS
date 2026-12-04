@@ -79,3 +79,5 @@ Kolonnerne er de samme som felterne i JSON-beskeden. Filerne slettes automatisk 
 - Ingen MAC-adresser forlader gatewayen. Koblingen MAC → id findes kun i gatewayens RAM og slettes løbende.
 - CSV-filerne indeholder derfor kun tilfældige id'er, tid og position.
 - Gamle filer slettes automatisk (dataminimering).
+
+Den fulde vurdering (hvad er persondata, risici, opbevaringstid, adgang) står i [datasikkerhed.md](datasikkerhed.md).
