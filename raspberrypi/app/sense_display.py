@@ -8,8 +8,11 @@ Tre visninger (skift med joystickets midterknap, vælg start-visning med -t):
             Hver telefon tænder lampen i sit felt. Farven viser antal telefoner i feltet.
             En lampe slukkes, når der ikke er kommet en position for id'et i timeout_s sekunder.
   ankre     Topic .../status. De fire hjørner er ankrene (grøn = hørt for nylig, rød = ikke hørt).
-            Midten er gatewayen (grøn = sender status, rød = ingen status i status_timeout_s).
+            Midten er gatewayen (grøn = gatewayen sender data).
   antal     Topic .../status. Antal telefoner, gatewayen hører lige nu, vist som tal.
+
+Rødt X (i alle visninger): ingen forbindelse til gatewayen - hverken status eller positioner
+modtaget i status_timeout_s sekunder (eller endnu ikke modtaget siden start).
 
 Joystick: midterknap = næste visning. Op/højre/ned/venstre = drej visningen 0/90/180/270 grader.
 Stop (Ctrl+C eller systemctl stop): viser "Stop" og slukker LED'erne.
@@ -52,6 +55,10 @@ STICK_ROTATION = {"up": 0, "right": 90, "down": 180, "left": 270}
 #                                             A1 (0,0)  A2 (W,0)
 ANCHOR_CORNERS = ((0, 0), (6, 0), (6, 6), (0, 6))  # øverste venstre felt i hver 2x2-blok
 GATEWAY_BLOCK = (3, 3)                              # 2x2-blok i midten
+
+# Rødt X over hele displayet: ingen forbindelse til gatewayen
+NO_GATEWAY = [RED if col == row or col == GRID - 1 - row else OFF
+              for row in range(GRID) for col in range(GRID)]
 
 # Tal i 3x5 pixels til visningen "antal"
 FONT = {
@@ -185,6 +192,8 @@ class Viewer:
         self.devices: dict[str, Seen] = {}
         self.status: Status | None = None
         self.status_time = 0.0
+        self.gateway_time: float | None = None  # sidst hørt fra gatewayen (status eller position)
+        self.gateway_alive: bool | None = None  # til log, når forbindelsen skifter
         self.lock = threading.Lock()  # on_position/on_status kører i MQTT-tråden, render i hovedtråden
 
         self.view = view
@@ -199,12 +208,15 @@ class Viewer:
     def on_position(self, pos: Position) -> None:
         col, row = position_to_cell(pos.x, pos.y, self.width, self.height)
         with self.lock:
-            self.devices[pos.id] = Seen(col, row, time.monotonic())
+            now = time.monotonic()
+            self.devices[pos.id] = Seen(col, row, now)
+            self.gateway_time = now
 
     def on_status(self, status: Status) -> None:
         with self.lock:
             self.status = status
             self.status_time = time.monotonic()
+            self.gateway_time = self.status_time
 
     # --- joystick ---
     def handle_stick(self) -> None:
@@ -236,6 +248,9 @@ class Viewer:
         now = time.monotonic()
         if now < self.pause_until:
             return
+        if not self.check_gateway(now):
+            self.display.set_pixels(NO_GATEWAY)
+            return
         if self.view == "position":
             pixels = self.position_pixels(now)
         elif self.view == "ankre":
@@ -243,6 +258,21 @@ class Viewer:
         else:
             pixels = self.count_pixels(now)
         self.display.set_pixels(pixels)
+
+    def check_gateway(self, now: float) -> bool:
+        """True hvis gatewayen er hørt inden for status_timeout_s. Logger, når det skifter."""
+        with self.lock:
+            alive = self.gateway_time is not None and now - self.gateway_time <= self.status_timeout_s
+        if alive != self.gateway_alive:
+            self.gateway_alive = alive
+            if alive:
+                log.info("Forbindelse til gatewayen")
+            elif self.gateway_time is None:
+                log.warning("Ingen forbindelse til gatewayen endnu - viser rødt X")
+            else:
+                log.warning("Ingen forbindelse til gatewayen (intet hørt i %.0f s) - viser rødt X",
+                            self.status_timeout_s)
+        return alive
 
     def position_pixels(self, now: float) -> list[tuple]:
         counts = [[0] * GRID for _ in range(GRID)]
@@ -264,7 +294,7 @@ class Viewer:
     def anchor_pixels(self, now: float) -> list[tuple]:
         status = self.fresh_status(now)
         world = blank()
-        fill_block(world, *GATEWAY_BLOCK, GREEN if status else RED)
+        fill_block(world, *GATEWAY_BLOCK, GREEN)  # vises kun, når gatewayen er hørt (ellers rødt X)
         for i, (col, row) in enumerate(ANCHOR_CORNERS):
             if status is None or i >= len(status.anchor_age_s):
                 colour = GREY  # ukendt

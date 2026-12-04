@@ -238,9 +238,12 @@ ved start med `-t`:
 | Visning | Topic | Viser |
 |---|---|---|
 | `position` | `.../position` | Telefonerne i kvadratet. 8 x 8 felter á 0,5 x 0,5 m. **Grøn** = 1, **gul** = 2, **rød** = 3+ telefoner i feltet |
-| `ankre` | `.../status` | Hjørnerne = A1-A4 (**grøn** = hørt inden for `anchor_ok_s`, **rød** = ikke hørt, **grå** = ukendt). Midten = gatewayen (**grøn** = sender status, **rød** = ingen status i `status_timeout_s`) |
+| `ankre` | `.../status` | Hjørnerne = A1-A4 (**grøn** = hørt inden for `anchor_ok_s`, **rød** = ikke hørt, **grå** = ukendt). Midten = gatewayen (**grøn**) |
 | `antal` | `.../status` | Antal telefoner, gatewayen hører lige nu, som tal. `--` = ingen status |
 
+- **Rødt X** (i alle visninger): ingen forbindelse til gatewayen – hverken status eller positioner i
+  `status_timeout_s` sekunder (standard 90). Efter start kan X'et stå i op til 30 sekunder, indtil første
+  status kommer, hvis ingen telefoner er i kvadratet.
 - **Joystick op/højre/ned/venstre** drejer visningen 0/90/180/270 grader.
 - En lampe i `position` slukker, når der ikke er kommet en position for telefonen i `timeout_s` sekunder.
   Gatewayen sender kun positioner for telefoner **inde** i kvadratet.
@@ -309,7 +312,8 @@ Derfor er vores programmer simple: de skriver til stdout og stopper pænt på `S
 | csv_logger/display: `forbindelse afvist` | Passwords i `config.toml` = brugerne `logger`/`display`. |
 | Ingen CSV-filer | `journalctl -u positioning-csv` – kan brugeren skrive i `data_dir`? |
 | Sense HAT lyser ikke | `journalctl -u positioning-display` – står der "Bruger Sense HAT"? Er brugeren i gruppen `i2c`? |
-| Visningen `ankre` er grå med rød midte, og `antal` viser `--` | Ingen status modtaget. Har `display` læseret til `.../status` i ACL'en? Kør `sudo make broker` (kopierer den nye ACL). |
+| Rødt X på displayet | Intet hørt fra gatewayen. Kører gatewayen (`MQTT: forbundet.` i dens Serial)? Kommer der data i `mosquitto_sub`? |
+| Visningen `ankre` har grå hjørner, og `antal` viser `--`, men positioner virker | Ingen status modtaget. Har `display` læseret til `.../status` i ACL'en? Kør `sudo make broker` (kopierer den nye ACL). |
 | Joysticket gør ingenting | Står der "Bruger Sense HAT" i loggen? Er brugeren i gruppen `input`? Kører programmet to gange (service + manuelt)? |
 
 ## Sikkerhed

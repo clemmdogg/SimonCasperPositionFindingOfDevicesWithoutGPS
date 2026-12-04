@@ -36,15 +36,21 @@ Topic
 De fire hjørner er ankrene A1\-A4: grøn = hørt inden for
 .I anchor_ok_s
 sekunder, rød = ikke hørt, grå = ukendt.
-Midten er gatewayen: grøn = sender status, rød = ingen status i
-.I status_timeout_s
-sekunder.
+Midten er gatewayen (grøn).
 .TP
 .B antal
 Topic
 .IR .../lokale1/status .
 Antal telefoner, gatewayen hører lige nu, vist som tal (0\-99).
 "\-\-" betyder, at der ikke er kommet status fra gatewayen.
+.PP
+.B Rødt X
+vises i alle visninger, når der ikke er forbindelse til gatewayen: hverken status
+eller positioner er modtaget i
+.I status_timeout_s
+sekunder (standard 90), eller endnu ikke siden start.
+Gatewayen sender status hvert 30. sekund, så efter en genstart kan X'et stå op til 30 sekunder,
+hvis ingen telefoner er i kvadratet.
 .SH TILVALG
 .TP
 .BI "\-t, \-\-view " visning

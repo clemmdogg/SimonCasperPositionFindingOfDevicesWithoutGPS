@@ -34,7 +34,8 @@ timeout_s = 5.0
 refresh_s = 0.2
 # Visningen "ankre": et anker er grønt, hvis det er hørt inden for så mange sekunder
 anchor_ok_s = 10
-# Gatewayen er rød (og ankrene grå), hvis der ikke er kommet status i så mange sekunder
+# Rødt X (ingen forbindelse til gatewayen), hvis hverken status eller positioner er kommet i så mange
+# sekunder. Gatewayen sender status hvert 30. sekund, så brug mindst ca. 65.
 status_timeout_s = 90
 # y = 0 (anker 1) skal være nederst på LED'erne – række 0 på Sense HAT er øverst
 flip_y = true
